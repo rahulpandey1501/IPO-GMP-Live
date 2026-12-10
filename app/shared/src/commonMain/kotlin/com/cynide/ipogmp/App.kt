@@ -2,7 +2,6 @@ package com.cynide.ipogmp
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -19,12 +18,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -35,7 +32,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Notifications
@@ -47,16 +43,13 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -64,6 +57,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.cynide.ipogmp.data.AppUpdateInfo
 import com.cynide.ipogmp.ui.UpdateDownloadState
+import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
@@ -126,6 +120,31 @@ fun App(
     var lastDetailIpo by remember { mutableStateOf<IpoItem?>(null) }
     if (fullScreenDetailIpo != null) {
         lastDetailIpo = fullScreenDetailIpo
+    }
+
+    var showUpdateStatusPill by remember { mutableStateOf(false) }
+    var statusPillTrigger by remember { mutableIntStateOf(0) }
+    val openUpdateStatusPill: () -> Unit = {
+        showUpdateStatusPill = true
+        statusPillTrigger++
+    }
+
+    LaunchedEffect(uiState.updateDownloadState) {
+        when (uiState.updateDownloadState) {
+            is UpdateDownloadState.Failed -> {
+                showUpdateStatusPill = true
+                statusPillTrigger++
+            }
+            UpdateDownloadState.Idle -> showUpdateStatusPill = false
+            else -> Unit
+        }
+    }
+
+    LaunchedEffect(statusPillTrigger, showUpdateStatusPill) {
+        if (!showUpdateStatusPill) return@LaunchedEffect
+        val timeoutMs = if (uiState.updateDownloadState is UpdateDownloadState.Failed) 5000L else 3000L
+        delay(timeoutMs)
+        showUpdateStatusPill = false
     }
 
     PlatformBackHandler(
@@ -194,6 +213,8 @@ fun App(
                             onRequestTrend = viewModel::ensureTrendLoaded,
                             onSetPerIpoAlert = viewModel::setPerIpoAlert,
                             onRefresh = { viewModel.refresh(triggerNotifications = true) },
+                            onInstallUpdate = viewModel::installReadyUpdate,
+                            onTapUpdateStatus = openUpdateStatusPill,
                         )
 
                         AppDestination.ALERTS -> AlertsScreen(
@@ -203,6 +224,8 @@ fun App(
                             onRemovePerIpoAlert = { ipoId -> viewModel.setPerIpoAlert(ipoId, null) },
                             onOpenIpo = { ipoId -> viewModel.selectIpo(ipoId) },
                             onRequestNotificationPermission = requestNotificationPermission,
+                            onInstallUpdate = viewModel::installReadyUpdate,
+                            onTapUpdateStatus = openUpdateStatusPill,
                         )
 
                         AppDestination.SETTINGS -> SettingsScreen(
@@ -213,6 +236,8 @@ fun App(
                             onOpenDataSource = {
                                 PlatformServices.openExternalUrl("https://www.investorgain.com/report/ipo-gmp-live/331/")
                             },
+                            onInstallUpdate = viewModel::installReadyUpdate,
+                            onTapUpdateStatus = openUpdateStatusPill,
                         )
                     }
                 }
@@ -243,42 +268,50 @@ fun App(
                 )
             }
 
-            UpdateDownloadOverlay(
+            UpdateStatusPill(
+                visible = showUpdateStatusPill && uiState.updateDownloadState !is UpdateDownloadState.Idle,
                 state = uiState.updateDownloadState,
-                isExpandedWidth = isExpandedWidth,
-                onInstall = viewModel::installReadyUpdate,
-                onRetry = viewModel::retryUpdateDownload,
-                onCancelOrDismiss = viewModel::cancelOrDismissUpdateStatus,
+                onInstall = {
+                    showUpdateStatusPill = false
+                    viewModel.installReadyUpdate()
+                },
+                onRetry = {
+                    showUpdateStatusPill = false
+                    viewModel.retryUpdateDownload()
+                },
                 modifier = Modifier
-                    .align(if (isExpandedWidth) Alignment.TopEnd else Alignment.TopCenter)
-                    .statusBarsPadding()
-                    .padding(horizontal = if (isExpandedWidth) 20.dp else 12.dp, vertical = 10.dp),
+                    .align(if (isExpandedWidth) Alignment.BottomEnd else Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(
+                        start = 16.dp,
+                        end = if (isExpandedWidth) 24.dp else 16.dp,
+                        bottom = if (isExpandedWidth) 24.dp else 92.dp,
+                    ),
             )
         }
     }
 }
 
 @Composable
-private fun UpdateDownloadOverlay(
+private fun UpdateStatusPill(
+    visible: Boolean,
     state: UpdateDownloadState,
-    isExpandedWidth: Boolean,
     onInstall: () -> Unit,
     onRetry: () -> Unit,
-    onCancelOrDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var lastActiveState by remember { mutableStateOf<UpdateDownloadState?>(null) }
+    var lastActive by remember { mutableStateOf<UpdateDownloadState?>(null) }
     if (state !is UpdateDownloadState.Idle) {
-        lastActiveState = state
+        lastActive = state
     }
 
     AnimatedVisibility(
-        visible = state !is UpdateDownloadState.Idle,
-        enter = slideInVertically(tween(240)) { -it } + fadeIn(tween(200)),
-        exit = slideOutVertically(tween(180)) { -it } + fadeOut(tween(160)),
+        visible = visible,
+        enter = slideInVertically(tween(220)) { it / 2 } + fadeIn(tween(180)),
+        exit = slideOutVertically(tween(180)) { it / 2 } + fadeOut(tween(150)),
         modifier = modifier,
     ) {
-        val active = lastActiveState ?: return@AnimatedVisibility
+        val active = lastActive ?: return@AnimatedVisibility
         val isError = active is UpdateDownloadState.Failed
         val containerColor = if (isError) {
             MaterialTheme.colorScheme.errorContainer
@@ -292,157 +325,90 @@ private fun UpdateDownloadOverlay(
         }
 
         Surface(
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(20.dp),
             color = containerColor,
             contentColor = contentColor,
-            tonalElevation = 6.dp,
-            shadowElevation = 8.dp,
+            tonalElevation = 4.dp,
+            shadowElevation = 4.dp,
             border = BorderStroke(
                 1.dp,
                 if (isError) {
-                    MaterialTheme.colorScheme.error.copy(alpha = 0.45f)
+                    MaterialTheme.colorScheme.error.copy(alpha = 0.35f)
                 } else {
-                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
                 },
             ),
-            modifier = if (isExpandedWidth) {
-                Modifier.widthIn(min = 320.dp, max = 420.dp)
-            } else {
-                Modifier.fillMaxWidth()
-            },
+            modifier = Modifier.widthIn(max = 320.dp),
         ) {
-            Column(
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = when (active) {
-                            is UpdateDownloadState.Failed -> MaterialTheme.colorScheme.error.copy(alpha = 0.16f)
-                            is UpdateDownloadState.ReadyToInstall -> MaterialTheme.colorScheme.tertiaryContainer
-                            else -> MaterialTheme.colorScheme.primaryContainer
-                        },
-                        modifier = Modifier.size(38.dp),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = when (active) {
-                                    is UpdateDownloadState.Failed -> Icons.Filled.ErrorOutline
-                                    is UpdateDownloadState.ReadyToInstall -> Icons.Filled.CheckCircle
-                                    else -> Icons.Filled.Download
-                                },
-                                contentDescription = null,
-                                tint = when (active) {
-                                    is UpdateDownloadState.Failed -> MaterialTheme.colorScheme.error
-                                    is UpdateDownloadState.ReadyToInstall -> MaterialTheme.colorScheme.onTertiaryContainer
-                                    else -> MaterialTheme.colorScheme.onPrimaryContainer
-                                },
-                                modifier = Modifier.size(20.dp),
+                Icon(
+                    imageVector = when (active) {
+                        is UpdateDownloadState.Downloading -> Icons.Filled.Download
+                        is UpdateDownloadState.ReadyToInstall -> Icons.Filled.CheckCircle
+                        is UpdateDownloadState.Failed -> Icons.Filled.ErrorOutline
+                        UpdateDownloadState.Idle -> Icons.Filled.Download
+                    },
+                    contentDescription = null,
+                    tint = when (active) {
+                        is UpdateDownloadState.Failed -> MaterialTheme.colorScheme.error
+                        is UpdateDownloadState.ReadyToInstall -> MaterialTheme.colorScheme.primary
+                        else -> MaterialTheme.colorScheme.primary
+                    },
+                    modifier = Modifier.size(16.dp),
+                )
+                Text(
+                    text = when (active) {
+                        is UpdateDownloadState.Downloading -> active.progress?.let {
+                            "Downloading v${active.version} · ${(it * 100f).roundToInt()}%"
+                        } ?: "Starting v${active.version}..."
+                        is UpdateDownloadState.ReadyToInstall -> "v${active.version} ready"
+                        is UpdateDownloadState.Failed -> active.message
+                        UpdateDownloadState.Idle -> ""
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                when (active) {
+                    is UpdateDownloadState.ReadyToInstall -> {
+                        Surface(
+                            onClick = onInstall,
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                        ) {
+                            Text(
+                                text = "Install",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                             )
                         }
                     }
 
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        val title = when (active) {
-                            is UpdateDownloadState.Downloading -> "Downloading v${active.version}"
-                            is UpdateDownloadState.ReadyToInstall -> "v${active.version} ready to install"
-                            is UpdateDownloadState.Failed -> "Update failed"
-                            UpdateDownloadState.Idle -> ""
+                    is UpdateDownloadState.Failed -> {
+                        Surface(
+                            onClick = onRetry,
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.error,
+                            contentColor = MaterialTheme.colorScheme.onError,
+                        ) {
+                            Text(
+                                text = "Retry",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            )
                         }
-                        val subtitle = when (active) {
-                            is UpdateDownloadState.Downloading -> active.progress?.let {
-                                "${(it * 100f).roundToInt()}% · Keep browsing while it downloads"
-                            } ?: "Preparing download..."
-                            is UpdateDownloadState.ReadyToInstall -> "Tap Install to update IPO GMP Live"
-                            is UpdateDownloadState.Failed -> active.message
-                            UpdateDownloadState.Idle -> ""
-                        }
-                        Text(
-                            text = title,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = subtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = contentColor.copy(alpha = 0.78f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
                     }
 
-                    when (active) {
-                        is UpdateDownloadState.ReadyToInstall -> {
-                            Button(
-                                onClick = onInstall,
-                                shape = CircleShape,
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                            ) {
-                                Text("Install", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-                            }
-                        }
-
-                        is UpdateDownloadState.Failed -> {
-                            FilledTonalButton(
-                                onClick = onRetry,
-                                shape = CircleShape,
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                            ) {
-                                Text("Retry", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-                            }
-                        }
-
-                        else -> Unit
-                    }
-
-                    IconButton(
-                        onClick = onCancelOrDismiss,
-                        modifier = Modifier.size(32.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Close,
-                            contentDescription = if (active is UpdateDownloadState.Downloading) "Cancel download" else "Dismiss",
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                }
-
-                if (active is UpdateDownloadState.Downloading) {
-                    val progress = active.progress
-                    if (progress != null) {
-                        val animatedProgress by animateFloatAsState(
-                            targetValue = progress.coerceIn(0f, 1f),
-                            animationSpec = tween(180),
-                            label = "updateDownloadProgress",
-                        )
-                        LinearProgressIndicator(
-                            progress = { animatedProgress },
-                            strokeCap = StrokeCap.Round,
-                            trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(6.dp)
-                                .clip(CircleShape),
-                        )
-                    } else {
-                        LinearProgressIndicator(
-                            strokeCap = StrokeCap.Round,
-                            trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(6.dp)
-                                .clip(CircleShape),
-                        )
-                    }
+                    else -> Unit
                 }
             }
         }

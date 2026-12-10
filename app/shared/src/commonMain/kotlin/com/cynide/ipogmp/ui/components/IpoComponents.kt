@@ -1,5 +1,6 @@
 package com.cynide.ipogmp.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -7,6 +8,10 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -41,16 +46,20 @@ import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CurrencyRupee
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -93,6 +102,7 @@ import androidx.compose.ui.unit.dp
 import com.cynide.ipogmp.model.ClosedStatusFilter
 import com.cynide.ipogmp.model.GmpTrendPoint
 import com.cynide.ipogmp.model.IpoCategory
+import com.cynide.ipogmp.ui.UpdateDownloadState
 import com.cynide.ipogmp.model.IpoFilterState
 import com.cynide.ipogmp.model.IpoItem
 import com.cynide.ipogmp.model.IpoSortOption
@@ -1836,4 +1846,136 @@ fun PerIpoAlertDialog(
             }
         },
     )
+}
+
+@Composable
+fun UpdateTopBarAction(
+    state: UpdateDownloadState,
+    onInstall: () -> Unit,
+    onTapStatus: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    AnimatedVisibility(
+        visible = state !is UpdateDownloadState.Idle,
+        enter = fadeIn(tween(180)) + scaleIn(initialScale = 0.85f, animationSpec = tween(180)),
+        exit = fadeOut(tween(140)) + scaleOut(targetScale = 0.85f, animationSpec = tween(140)),
+        modifier = modifier.padding(end = 4.dp),
+    ) {
+        when (state) {
+            is UpdateDownloadState.Downloading -> {
+                Surface(
+                    onClick = onTapStatus,
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(36.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(4.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        val progress = state.progress
+                        val ringColor = MaterialTheme.colorScheme.primary
+                        val trackColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.22f)
+                        if (progress != null) {
+                            val animated by animateFloatAsState(
+                                targetValue = progress.coerceIn(0f, 1f),
+                                animationSpec = tween(140),
+                                label = "topBarUpdateProgress",
+                            )
+                            Canvas(modifier = Modifier.fillMaxSize()) {
+                                val strokePx = 2.8.dp.toPx()
+                                val inset = strokePx / 2f
+                                val arcSize = androidx.compose.ui.geometry.Size(
+                                    size.width - strokePx,
+                                    size.height - strokePx,
+                                )
+                                val topLeft = Offset(inset, inset)
+                                drawArc(
+                                    color = trackColor,
+                                    startAngle = 0f,
+                                    sweepAngle = 360f,
+                                    useCenter = false,
+                                    topLeft = topLeft,
+                                    size = arcSize,
+                                    style = Stroke(width = strokePx, cap = StrokeCap.Round),
+                                )
+                                drawArc(
+                                    color = ringColor,
+                                    startAngle = -90f,
+                                    sweepAngle = (360f * animated).coerceAtLeast(10f),
+                                    useCenter = false,
+                                    topLeft = topLeft,
+                                    size = arcSize,
+                                    style = Stroke(width = strokePx, cap = StrokeCap.Round),
+                                )
+                            }
+                        } else {
+                            CircularProgressIndicator(
+                                strokeWidth = 2.8.dp,
+                                strokeCap = StrokeCap.Round,
+                                color = ringColor,
+                                trackColor = trackColor,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Filled.Download,
+                            contentDescription = "Update download progress",
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(14.dp),
+                        )
+                    }
+                }
+            }
+
+            is UpdateDownloadState.ReadyToInstall -> {
+                Surface(
+                    onClick = onInstall,
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.SystemUpdate,
+                            contentDescription = "Install update",
+                            modifier = Modifier.size(15.dp),
+                        )
+                        Text(
+                            text = "Install",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+            }
+
+            is UpdateDownloadState.Failed -> {
+                Surface(
+                    onClick = onTapStatus,
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                    modifier = Modifier.size(36.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Filled.ErrorOutline,
+                            contentDescription = "Update failed, tap for details",
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            }
+
+            UpdateDownloadState.Idle -> Unit
+        }
+    }
 }

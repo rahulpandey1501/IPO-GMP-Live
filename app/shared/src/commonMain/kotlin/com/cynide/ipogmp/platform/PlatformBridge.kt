@@ -33,7 +33,11 @@ expect object PlatformServices {
     fun hasNotificationPermission(): Boolean
     fun appVersionName(): String
     fun supportsInAppApkUpdate(): Boolean
-    suspend fun downloadUpdateApk(url: String, onProgress: (Float?) -> Unit): String?
+    suspend fun downloadUpdateApk(
+        url: String,
+        expectedSizeBytes: Long? = null,
+        onProgress: (Float?) -> Unit,
+    ): String?
     fun installDownloadedApk(filePath: String): Boolean
 }
 

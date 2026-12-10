@@ -58,6 +58,7 @@ import com.cynide.ipogmp.model.ThemePalette
 import com.cynide.ipogmp.model.TriggeredAlert
 import com.cynide.ipogmp.platform.PlatformServices
 import com.cynide.ipogmp.ui.IpoUiState
+import com.cynide.ipogmp.ui.components.UpdateTopBarAction
 import com.cynide.ipogmp.ui.components.ClosingTodayPill
 import com.cynide.ipogmp.ui.components.MetaTag
 import com.cynide.ipogmp.ui.components.StatusPill
@@ -78,6 +79,8 @@ fun AlertsScreen(
     onRemovePerIpoAlert: (Int) -> Unit,
     onOpenIpo: (Int) -> Unit,
     onRequestNotificationPermission: () -> Unit,
+    onInstallUpdate: () -> Unit = {},
+    onTapUpdateStatus: () -> Unit = {},
 ) {
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
     val scrollState = rememberScrollState()
@@ -92,6 +95,13 @@ fun AlertsScreen(
         topBar = {
             TopAppBar(
                 title = { Text("GMP Alerts", fontWeight = FontWeight.Bold) },
+                actions = {
+                    UpdateTopBarAction(
+                        state = uiState.updateDownloadState,
+                        onInstall = onInstallUpdate,
+                        onTapStatus = onTapUpdateStatus,
+                    )
+                },
                 scrollBehavior = scrollBehavior,
             )
         },
@@ -415,6 +425,8 @@ fun SettingsScreen(
     onThemePaletteChange: (ThemePalette) -> Unit,
     onFontScaleChange: (FontScaleOption) -> Unit,
     onOpenDataSource: () -> Unit,
+    onInstallUpdate: () -> Unit = {},
+    onTapUpdateStatus: () -> Unit = {},
 ) {
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
     val scrollState = rememberScrollState()
@@ -430,6 +442,13 @@ fun SettingsScreen(
         topBar = {
             TopAppBar(
                 title = { Text("Appearance & Settings", fontWeight = FontWeight.Bold) },
+                actions = {
+                    UpdateTopBarAction(
+                        state = uiState.updateDownloadState,
+                        onInstall = onInstallUpdate,
+                        onTapStatus = onTapUpdateStatus,
+                    )
+                },
                 scrollBehavior = scrollBehavior,
             )
         },

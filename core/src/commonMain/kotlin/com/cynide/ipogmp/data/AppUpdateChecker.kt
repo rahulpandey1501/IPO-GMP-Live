@@ -3,9 +3,15 @@ package com.cynide.ipogmp.data
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.request.header
+import io.ktor.client.request.prepareGet
+import io.ktor.client.statement.bodyAsChannel
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpHeaders
+import io.ktor.http.contentLength
 import io.ktor.http.isSuccess
+import io.ktor.utils.io.readAvailable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -15,6 +21,7 @@ data class AppUpdateInfo(
     val currentVersion: String,
     val releaseNotes: String?,
     val downloadUrl: String,
+    val fileSizeBytes: Long? = null,
 )
 
 @Serializable
@@ -31,6 +38,7 @@ private data class GitHubReleaseDto(
 private data class GitHubAssetDto(
     @SerialName("name") val name: String = "",
     @SerialName("browser_download_url") val browserDownloadUrl: String = "",
+    @SerialName("size") val size: Long? = null,
 )
 
 class AppUpdateChecker(
@@ -55,17 +63,56 @@ class AppUpdateChecker(
         val normalizedCurrent = normalizeVersion(currentVersion)
         if (latestVersion.isEmpty() || !isNewerVersion(latestVersion, normalizedCurrent)) return null
 
-        val apkUrl = release.assets
+        val apkAsset = release.assets
             .firstOrNull { it.name.endsWith(".apk", ignoreCase = true) && it.browserDownloadUrl.isNotBlank() }
-            ?.browserDownloadUrl
-        val downloadUrl = apkUrl ?: release.htmlUrl.takeIf { it.isNotBlank() } ?: return null
+        val downloadUrl = apkAsset?.browserDownloadUrl ?: release.htmlUrl.takeIf { it.isNotBlank() } ?: return null
 
         return AppUpdateInfo(
             latestVersion = latestVersion,
             currentVersion = normalizedCurrent,
             releaseNotes = release.body?.trim()?.takeIf { it.isNotEmpty() },
             downloadUrl = downloadUrl,
+            fileSizeBytes = apkAsset?.size?.takeIf { it > 0L },
         )
+    }
+
+    suspend fun downloadFile(
+        url: String,
+        expectedSizeBytes: Long? = null,
+        onProgress: (Float?) -> Unit,
+        onChunk: suspend (bytes: ByteArray, length: Int) -> Unit,
+    ): Boolean = client.prepareGet(url) {
+        header(HttpHeaders.UserAgent, "IPO-GMP-Live")
+        header(HttpHeaders.Accept, "application/octet-stream, application/vnd.android.package-archive")
+        header(HttpHeaders.AcceptEncoding, "identity")
+    }.execute { response ->
+        if (!response.status.isSuccess()) return@execute false
+        val totalBytes = response.contentLength()?.takeIf { it > 0L }
+            ?: expectedSizeBytes?.takeIf { it > 0L }
+            ?: -1L
+        onProgress(if (totalBytes > 0L) 0f else null)
+
+        val channel = response.bodyAsChannel()
+        val buffer = ByteArray(32 * 1024)
+        var downloaded = 0L
+        var lastReportedPct = -1
+        while (!channel.isClosedForRead) {
+            currentCoroutineContext().ensureActive()
+            val read = channel.readAvailable(buffer)
+            if (read <= 0) break
+            onChunk(buffer, read)
+            downloaded += read
+            if (totalBytes > 0L) {
+                val pct = ((downloaded * 100L) / totalBytes).toInt().coerceIn(0, 100)
+                if (pct != lastReportedPct) {
+                    lastReportedPct = pct
+                    onProgress(pct / 100f)
+                }
+            }
+        }
+        if (downloaded <= 0L) return@execute false
+        onProgress(1f)
+        true
     }
 
     companion object {

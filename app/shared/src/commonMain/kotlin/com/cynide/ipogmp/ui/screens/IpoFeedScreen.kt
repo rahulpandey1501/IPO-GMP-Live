@@ -88,6 +88,7 @@ import com.cynide.ipogmp.ui.components.FilterBottomSheet
 import com.cynide.ipogmp.ui.components.IpoCard
 import com.cynide.ipogmp.ui.components.IpoDetailPane
 import com.cynide.ipogmp.ui.components.PerIpoAlertDialog
+import com.cynide.ipogmp.ui.components.UpdateTopBarAction
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -110,6 +111,8 @@ fun IpoFeedScreen(
     onRequestTrend: (Int) -> Unit,
     onSetPerIpoAlert: (Int, Double?) -> Unit,
     onRefresh: () -> Unit,
+    onInstallUpdate: () -> Unit = {},
+    onTapUpdateStatus: () -> Unit = {},
 ) {
     var showFilterSheet by rememberSaveable { mutableStateOf(false) }
     var alertDialogIpoId by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -142,6 +145,11 @@ fun IpoFeedScreen(
                             }
                         },
                         actions = {
+                            UpdateTopBarAction(
+                                state = uiState.updateDownloadState,
+                                onInstall = onInstallUpdate,
+                                onTapStatus = onTapUpdateStatus,
+                            )
                             IconButton(onClick = { showFilterSheet = true }) {
                                 if (uiState.filter.activeFilterCount > 0) {
                                     BadgedBox(

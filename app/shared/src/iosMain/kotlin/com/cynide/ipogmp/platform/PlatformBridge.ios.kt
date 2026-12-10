@@ -118,7 +118,11 @@ actual object PlatformServices {
 
     actual fun supportsInAppApkUpdate(): Boolean = false
 
-    actual suspend fun downloadUpdateApk(url: String, onProgress: (Float?) -> Unit): String? = null
+    actual suspend fun downloadUpdateApk(
+        url: String,
+        expectedSizeBytes: Long?,
+        onProgress: (Float?) -> Unit,
+    ): String? = null
 
     actual fun installDownloadedApk(filePath: String): Boolean = false
 }

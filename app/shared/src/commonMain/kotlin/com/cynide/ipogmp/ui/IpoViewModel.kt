@@ -137,7 +137,10 @@ class IpoViewModel(
                 it.copy(updateDownloadState = UpdateDownloadState.Downloading(update.latestVersion, null))
             }
             try {
-                val apkPath = PlatformServices.downloadUpdateApk(update.downloadUrl) { progress ->
+                val apkPath = PlatformServices.downloadUpdateApk(
+                    url = update.downloadUrl,
+                    expectedSizeBytes = update.fileSizeBytes,
+                ) { progress ->
                     _uiState.update { state ->
                         if (state.updateDownloadState is UpdateDownloadState.Downloading) {
                             state.copy(
@@ -166,7 +169,7 @@ class IpoViewModel(
                         it.copy(
                             updateDownloadState = UpdateDownloadState.Failed(
                                 update = update,
-                                message = "Download failed. Try again.",
+                                message = "Update download failed.",
                             ),
                         )
                     }
@@ -178,7 +181,10 @@ class IpoViewModel(
                     it.copy(
                         updateDownloadState = UpdateDownloadState.Failed(
                             update = update,
-                            message = t.message?.takeIf { it.isNotBlank() } ?: "Download failed.",
+                            message = friendlyApiError(
+                                error = t,
+                                fallback = "Update download failed.",
+                            ),
                         ),
                     )
                 }
@@ -266,7 +272,10 @@ class IpoViewModel(
                         state.copy(
                             isLoading = false,
                             isRefreshing = false,
-                            errorMessage = error.message ?: "Unable to fetch latest IPO GMP data",
+                            errorMessage = friendlyApiError(
+                                error = error,
+                                fallback = "Couldn't refresh IPO data right now. Please try again.",
+                            ),
                         )
                     }
                 }
@@ -540,6 +549,50 @@ class IpoViewModel(
             unreadAlertsCount = eval.unreadMatching.size,
             unreadAlertKeys = eval.unreadMatching.mapTo(mutableSetOf()) { it.alertKey },
         )
+    }
+
+    private fun friendlyApiError(error: Throwable, fallback: String): String {
+        val signature = buildString {
+            var current: Throwable? = error
+            var depth = 0
+            while (current != null && depth < 4) {
+                append(current::class.simpleName.orEmpty())
+                append(' ')
+                append(current.message.orEmpty())
+                append(' ')
+                current = current.cause
+                depth++
+            }
+        }.lowercase()
+
+        return when {
+            listOf(
+                "unknownhost",
+                "unresolvedaddress",
+                "noroutetohost",
+                "connectexception",
+                "unable to resolve host",
+                "network is unreachable",
+                "not connected to the internet",
+                "failed to connect",
+                "connection refused",
+                "offline",
+            ).any { it in signature } -> "No internet connection."
+
+            listOf("timeout", "timed out").any { it in signature } ->
+                "Connection timed out."
+
+            listOf("ssl", "cert", "handshake", "trustanchor").any { it in signature } ->
+                "Secure connection failed."
+
+            listOf("serverresponse", "toomanyrequests", " 500", " 502", " 503", " 504", " 429").any { it in signature } ->
+                "Service temporarily unavailable."
+
+            listOf("serialization", "json", "parse", "numberformat", "eof").any { it in signature } ->
+                "Couldn't read latest data."
+
+            else -> fallback
+        }
     }
 
     @OptIn(ExperimentalTime::class)
