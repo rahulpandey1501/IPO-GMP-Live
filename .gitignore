@@ -1,0 +1,47 @@
+# Gradle & Kotlin
+.gradle/
+.kotlin/
+**/build/
+!src/**/build/
+*.hprof
+.navigation/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Local configuration & secrets
+local.properties
+*.keystore
+*.jks
+*.p12
+*.mobileprovision
+*.cer
+*.apk
+*.aab
+*.ipa
+
+# IDE (Android Studio / IntelliJ)
+*.iml
+.idea/
+.vscode/
+
+# Xcode / iOS
+*.xcodeproj/*
+!*.xcodeproj/project.pbxproj
+!*.xcodeproj/xcshareddata/
+!*.xcodeproj/project.xcworkspace/
+!*.xcworkspace/contents.xcworkspacedata
+**/xcshareddata/WorkspaceSettings.xcsettings
+**/xcuserdata/
+DerivedData/
+*.xcarchive
+*.dSYM.zip
+*.dSYM
+Pods/
+.swiftpm/
+
+# OS & misc
+.DS_Store
+Thumbs.db
+*.log
+node_modules/
