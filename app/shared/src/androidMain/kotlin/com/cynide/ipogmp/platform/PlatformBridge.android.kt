@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import com.cynide.ipogmp.app.shared.R
 import com.cynide.ipogmp.model.AlertConfig
 import com.cynide.ipogmp.model.GmpTrendPoint
@@ -39,8 +40,14 @@ import com.cynide.ipogmp.model.ThemeConfig
 import com.cynide.ipogmp.model.ThemeMode
 import com.cynide.ipogmp.model.TriggeredAlert
 import com.cynide.ipogmp.sync.IpoSyncWorker
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
 import kotlin.math.roundToInt
 
 object AndroidPlatformHolder {
@@ -229,6 +236,117 @@ actual object PlatformServices {
             context,
             Manifest.permission.POST_NOTIFICATIONS,
         ) == PackageManager.PERMISSION_GRANTED
+    }
+
+    actual fun appVersionName(): String {
+        val context = AndroidPlatformHolder.requireContext()
+        return runCatching {
+            @Suppress("DEPRECATION")
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName
+        }.getOrNull()?.takeIf { it.isNotBlank() } ?: "1.0"
+    }
+
+    actual fun supportsInAppApkUpdate(): Boolean = true
+
+    actual suspend fun downloadUpdateApk(
+        url: String,
+        onProgress: (Float?) -> Unit,
+    ): String? = withContext(Dispatchers.IO) {
+        val context = AndroidPlatformHolder.requireContext()
+        val updatesDir = File(context.cacheDir, "updates").apply { if (!exists()) mkdirs() }
+        val tempFile = File(updatesDir, "ipo-gmp-update.apk.part")
+        val targetFile = File(updatesDir, "ipo-gmp-update.apk")
+
+        var connection: HttpURLConnection? = null
+        try {
+            var currentUrl = url
+            var redirects = 0
+            while (true) {
+                val conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+                    instanceFollowRedirects = false
+                    connectTimeout = 15_000
+                    readTimeout = 30_000
+                    setRequestProperty("User-Agent", "IPO-GMP-Live/${appVersionName()}")
+                    setRequestProperty("Accept", "application/octet-stream, application/vnd.android.package-archive")
+                }
+                val code = conn.responseCode
+                if (code in listOf(301, 302, 303, 307, 308) && redirects < 5) {
+                    val location = conn.getHeaderField("Location")
+                    conn.disconnect()
+                    if (location.isNullOrBlank()) return@withContext null
+                    currentUrl = URL(URL(currentUrl), location).toString()
+                    redirects++
+                    continue
+                }
+                connection = conn
+                break
+            }
+
+            val conn = connection
+            if (conn.responseCode !in 200..299) return@withContext null
+
+            val totalBytes = conn.contentLengthLong
+            onProgress(if (totalBytes > 0L) 0f else null)
+
+            var downloaded = 0L
+            var lastReportedPct = -1
+            conn.inputStream.use { input ->
+                tempFile.outputStream().use { output ->
+                    val buffer = ByteArray(16 * 1024)
+                    while (true) {
+                        currentCoroutineContext().ensureActive()
+                        val read = input.read(buffer)
+                        if (read == -1) break
+                        output.write(buffer, 0, read)
+                        downloaded += read
+                        if (totalBytes > 0L) {
+                            val pct = ((downloaded * 100L) / totalBytes).toInt().coerceIn(0, 100)
+                            if (pct != lastReportedPct && (pct - lastReportedPct >= 2 || pct == 100)) {
+                                lastReportedPct = pct
+                                onProgress(pct / 100f)
+                            }
+                        }
+                    }
+                    output.flush()
+                }
+            }
+
+            if (downloaded <= 0L) {
+                tempFile.delete()
+                return@withContext null
+            }
+            if (targetFile.exists()) targetFile.delete()
+            if (!tempFile.renameTo(targetFile)) {
+                tempFile.copyTo(targetFile, overwrite = true)
+                tempFile.delete()
+            }
+            onProgress(1f)
+            targetFile.absolutePath
+        } catch (t: Throwable) {
+            tempFile.delete()
+            throw t
+        } finally {
+            connection?.disconnect()
+        }
+    }
+
+    actual fun installDownloadedApk(filePath: String): Boolean {
+        val context = AndroidPlatformHolder.requireContext()
+        val file = File(filePath)
+        if (!file.exists()) return false
+        return runCatching {
+            val uri = FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                file,
+            )
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+            true
+        }.getOrDefault(false)
     }
 
     private fun ensureChannel(context: Context) {

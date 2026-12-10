@@ -31,6 +31,10 @@ expect object PlatformServices {
     fun notifyAlerts(alerts: List<TriggeredAlert>)
     fun openExternalUrl(url: String)
     fun hasNotificationPermission(): Boolean
+    fun appVersionName(): String
+    fun supportsInAppApkUpdate(): Boolean
+    suspend fun downloadUpdateApk(url: String, onProgress: (Float?) -> Unit): String?
+    fun installDownloadedApk(filePath: String): Boolean
 }
 
 @Composable

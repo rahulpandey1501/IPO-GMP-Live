@@ -12,6 +12,7 @@ import com.cynide.ipogmp.model.ThemeConfig
 import com.cynide.ipogmp.model.TriggeredAlert
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import platform.Foundation.NSBundle
 import platform.Foundation.NSNumber
 import platform.Foundation.NSURL
 import platform.Foundation.NSUserDefaults
@@ -110,6 +111,16 @@ actual object PlatformServices {
     }
 
     actual fun hasNotificationPermission(): Boolean = true
+
+    actual fun appVersionName(): String =
+        (NSBundle.mainBundle.objectForInfoDictionaryKey("CFBundleShortVersionString") as? String)
+            ?.takeIf { it.isNotBlank() } ?: "1.0"
+
+    actual fun supportsInAppApkUpdate(): Boolean = false
+
+    actual suspend fun downloadUpdateApk(url: String, onProgress: (Float?) -> Unit): String? = null
+
+    actual fun installDownloadedApk(filePath: String): Boolean = false
 }
 
 @Composable

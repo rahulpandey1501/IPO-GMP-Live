@@ -2,6 +2,8 @@ package com.cynide.ipogmp.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.cynide.ipogmp.data.AppUpdateChecker
+import com.cynide.ipogmp.data.AppUpdateInfo
 import com.cynide.ipogmp.data.IpoRepository
 import com.cynide.ipogmp.domain.AlertEvaluator
 import com.cynide.ipogmp.domain.IpoDateUtils
@@ -20,6 +22,7 @@ import com.cynide.ipogmp.model.ThemeMode
 import com.cynide.ipogmp.model.ThemePalette
 import com.cynide.ipogmp.model.TriggeredAlert
 import com.cynide.ipogmp.platform.PlatformServices
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -33,6 +36,13 @@ import kotlinx.datetime.number
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.ExperimentalTime
 import kotlin.time.Instant
+
+sealed interface UpdateDownloadState {
+    data object Idle : UpdateDownloadState
+    data class Downloading(val version: String, val progress: Float?) : UpdateDownloadState
+    data class ReadyToInstall(val version: String, val filePath: String) : UpdateDownloadState
+    data class Failed(val update: AppUpdateInfo, val message: String) : UpdateDownloadState
+}
 
 data class IpoUiState(
     val allItems: List<IpoItem> = emptyList(),
@@ -60,6 +70,8 @@ data class IpoUiState(
     val errorMessage: String? = null,
     val lastSyncLabel: String? = null,
     val hasNotificationPermission: Boolean = true,
+    val availableUpdate: AppUpdateInfo? = null,
+    val updateDownloadState: UpdateDownloadState = UpdateDownloadState.Idle,
 ) {
     val selectedIpo: IpoItem?
         get() = allItems.firstOrNull { it.id == selectedIpoId }
@@ -73,11 +85,13 @@ data class IpoUiState(
 
 class IpoViewModel(
     private val repository: IpoRepository = IpoRepository(),
+    private val updateChecker: AppUpdateChecker = AppUpdateChecker(),
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(loadInitialState())
     val uiState: StateFlow<IpoUiState> = _uiState.asStateFlow()
     private var trendFetchJob: Job? = null
+    private var updateDownloadJob: Job? = null
     private val trendSemaphore = Semaphore(4)
     private val inFlightTrends = mutableSetOf<Int>()
     private val freshTrendIds = mutableSetOf<Int>()
@@ -89,6 +103,103 @@ class IpoViewModel(
         freshTrendIds.addAll(_uiState.value.trendByIpoId.keys)
         PlatformServices.scheduleDailySync(_uiState.value.alertConfig.dailySyncEnabled)
         refresh(isInitial = true)
+        checkForUpdates()
+    }
+
+    fun checkForUpdates() {
+        viewModelScope.launch {
+            val update = runCatching {
+                updateChecker.checkForUpdate(PlatformServices.appVersionName())
+            }.getOrNull()
+            if (update != null) {
+                _uiState.update { it.copy(availableUpdate = update) }
+            }
+        }
+    }
+
+    fun dismissUpdate() {
+        _uiState.update { it.copy(availableUpdate = null) }
+    }
+
+    fun startUpdateDownload(overrideUpdate: AppUpdateInfo? = null) {
+        val update = overrideUpdate ?: _uiState.value.availableUpdate ?: return
+        _uiState.update { it.copy(availableUpdate = null) }
+
+        val isDirectApk = update.downloadUrl.substringBefore('?').endsWith(".apk", ignoreCase = true)
+        if (!PlatformServices.supportsInAppApkUpdate() || !isDirectApk) {
+            PlatformServices.openExternalUrl(update.downloadUrl)
+            return
+        }
+
+        updateDownloadJob?.cancel()
+        updateDownloadJob = viewModelScope.launch {
+            _uiState.update {
+                it.copy(updateDownloadState = UpdateDownloadState.Downloading(update.latestVersion, null))
+            }
+            try {
+                val apkPath = PlatformServices.downloadUpdateApk(update.downloadUrl) { progress ->
+                    _uiState.update { state ->
+                        if (state.updateDownloadState is UpdateDownloadState.Downloading) {
+                            state.copy(
+                                updateDownloadState = UpdateDownloadState.Downloading(
+                                    version = update.latestVersion,
+                                    progress = progress,
+                                ),
+                            )
+                        } else {
+                            state
+                        }
+                    }
+                }
+                if (apkPath != null) {
+                    _uiState.update {
+                        it.copy(
+                            updateDownloadState = UpdateDownloadState.ReadyToInstall(
+                                version = update.latestVersion,
+                                filePath = apkPath,
+                            ),
+                        )
+                    }
+                    PlatformServices.installDownloadedApk(apkPath)
+                } else {
+                    _uiState.update {
+                        it.copy(
+                            updateDownloadState = UpdateDownloadState.Failed(
+                                update = update,
+                                message = "Download failed. Try again.",
+                            ),
+                        )
+                    }
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                _uiState.update {
+                    it.copy(
+                        updateDownloadState = UpdateDownloadState.Failed(
+                            update = update,
+                            message = t.message?.takeIf { it.isNotBlank() } ?: "Download failed.",
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    fun installReadyUpdate() {
+        val ready = _uiState.value.updateDownloadState as? UpdateDownloadState.ReadyToInstall ?: return
+        PlatformServices.installDownloadedApk(ready.filePath)
+    }
+
+    fun retryUpdateDownload() {
+        val failed = _uiState.value.updateDownloadState as? UpdateDownloadState.Failed ?: return
+        startUpdateDownload(failed.update)
+    }
+
+    fun cancelOrDismissUpdateStatus() {
+        updateDownloadJob?.cancel()
+        updateDownloadJob = null
+        _uiState.update { it.copy(updateDownloadState = UpdateDownloadState.Idle) }
     }
 
     private fun loadInitialState(): IpoUiState {
