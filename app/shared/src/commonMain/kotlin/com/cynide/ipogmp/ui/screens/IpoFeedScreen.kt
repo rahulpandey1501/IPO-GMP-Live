@@ -2,7 +2,6 @@ package com.cynide.ipogmp.ui.screens
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -64,6 +63,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Alignment
@@ -274,6 +274,7 @@ fun IpoFeedScreen(
 
                         HorizontalPager(
                             state = pagerState,
+                            beyondViewportPageCount = 1,
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxWidth(),
@@ -314,7 +315,7 @@ fun IpoFeedScreen(
                                 globalAlertEnabled = uiState.alertConfig.globalEnabled,
                                 gmpTrend = uiState.selectedIpoTrend,
                                 isTrendLoading = uiState.isTrendLoading,
-                                logoBytes = uiState.selectedIpoLogoBytes,
+                                logoBitmap = uiState.selectedIpoLogoBitmap,
                                 onBack = { onSelectIpo(null) },
                                 onEditAlert = { alertDialogIpoId = it.id },
                             )
@@ -372,7 +373,6 @@ private fun MinimalCategoryStrip(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .animateContentSize(spring(stiffness = Spring.StiffnessMediumLow))
             .horizontalScroll(chipScrollState)
             .padding(horizontal = 10.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -450,6 +450,14 @@ private fun IpoListContent(
                 stayAtTop = index == 0 && offset == 0
             }
             wasScrolling = scrolling
+        }
+    }
+
+    LaunchedEffect(gridState) {
+        snapshotFlow {
+            gridState.layoutInfo.visibleItemsInfo.mapNotNull { it.key as? Int }
+        }.distinctUntilChanged().collect { visibleIds ->
+            visibleIds.forEach(onRequestTrend)
         }
     }
 
@@ -533,17 +541,18 @@ private fun IpoListContent(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.fillMaxSize(),
                 ) {
-                    items(items, key = { it.id }) { item ->
-                        LaunchedEffect(item.id) {
-                            onRequestTrend(item.id)
-                        }
+                    items(
+                        items = items,
+                        key = { it.id },
+                        contentType = { "ipo_card" },
+                    ) { item ->
                         IpoCard(
                             item = item,
                             isSelected = uiState.selectedIpoId == item.id,
                             isClosingToday = IpoDateUtils.isClosingToday(item, uiState.todayIstIso),
                             customAlertThreshold = uiState.alertConfig.perIpoThresholds[item.id],
                             trendPoints = uiState.trendByIpoId[item.id].orEmpty(),
-                            logoBytes = uiState.logoBytesByIpoId[item.id],
+                            logoBitmap = uiState.logoBitmapByIpoId[item.id],
                             onClick = { onSelectIpo(item.id) },
                             onAlertClick = { onAlertClick(item) },
                             modifier = Modifier.animateItem(),

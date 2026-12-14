@@ -11,8 +11,12 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
 import android.graphics.Color as AndroidColor
+import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.StyleSpan
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
@@ -35,11 +39,13 @@ import com.cynide.ipogmp.app.shared.R
 import com.cynide.ipogmp.data.AppUpdateChecker
 import com.cynide.ipogmp.model.AlertConfig
 import com.cynide.ipogmp.model.GmpTrendPoint
+import com.cynide.ipogmp.model.IpoCategory
 import com.cynide.ipogmp.model.IpoItem
 import com.cynide.ipogmp.model.IpoStatus
 import com.cynide.ipogmp.model.ThemeConfig
 import com.cynide.ipogmp.model.ThemeMode
 import com.cynide.ipogmp.model.TriggeredAlert
+import com.cynide.ipogmp.sync.DailySyncReceiver
 import com.cynide.ipogmp.sync.IpoSyncWorker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -155,8 +161,10 @@ actual object PlatformStorage {
 
 actual object PlatformServices {
     private const val LEGACY_CHANNEL_ID = "ipo_gmp_alerts"
-    private const val CHANNEL_ID = "ipo_gmp_alerts_silent"
-    private const val NOTIFICATION_ID = 3310
+    private const val LEGACY_SILENT_CHANNEL_ID = "ipo_gmp_alerts_silent"
+    private const val CHANNEL_ID = "ipo_gmp_alerts_v2"
+    internal const val ALERT_NOTIFICATION_ID = 3310
+    private const val ACKNOWLEDGE_REQUEST_CODE = 3312
 
     actual fun supportsDynamicColor(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
@@ -181,33 +189,50 @@ actual object PlatformServices {
             )
         }
 
+        val ackIntent = Intent(context, DailySyncReceiver::class.java).apply {
+            action = IpoSyncWorker.ACTION_ACKNOWLEDGE_ALERTS
+            putExtra(IpoSyncWorker.EXTRA_IPO_IDS, currentAlerts.map { it.ipoId }.toIntArray())
+        }
+        val ackPendingIntent = PendingIntent.getBroadcast(
+            context,
+            ACKNOWLEDGE_REQUEST_CODE,
+            ackIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_gmp)
             .setColor(0xFF0A5C30.toInt())
             .setSubText("GMP Alert")
-            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setCategory(NotificationCompat.CATEGORY_RECOMMENDATION)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
-            .setSilent(true)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
             .setAutoCancel(true)
+            .addAction(0, "Got it", ackPendingIntent)
             .apply { if (pendingIntent != null) setContentIntent(pendingIntent) }
 
-        if (currentAlerts.size == 1) {
-            val alert = currentAlerts.first()
-            val estPart = alert.estListingPrice?.let { " · Est. ₹${it.roundToInt()}" }.orEmpty()
+        val sortedAlerts = currentAlerts.sortedByDescending { it.gmpPercent }
+
+        if (sortedAlerts.size == 1) {
+            val alert = sortedAlerts.first()
             builder
-                .setContentTitle("${alert.ipoName} · +${formatPct(alert.gmpPercent)}%")
-                .setContentText("${alert.status.label} · ${alert.category.label}$estPart")
+                .setContentTitle("+${formatPct(alert.gmpPercent)}% GMP")
+                .setContentText("${alert.ipoName} · ${shortCategory(alert.category)}")
         } else {
-            val top = currentAlerts.first()
-            val title = "${currentAlerts.size} Live IPOs above GMP target"
-            val collapsed = "${top.ipoName} +${formatPct(top.gmpPercent)}% & ${currentAlerts.size - 1} more"
+            val top = sortedAlerts.first()
+            val title = "${sortedAlerts.size} IPOs hit GMP target"
+            val collapsed = "+${formatPct(top.gmpPercent)}% · ${top.ipoName} & ${sortedAlerts.size - 1} more"
             val inboxStyle = NotificationCompat.InboxStyle().setBigContentTitle(title)
-            currentAlerts.take(5).forEach { alert ->
-                inboxStyle.addLine("${alert.ipoName} · +${formatPct(alert.gmpPercent)}% (${alert.category.label})")
+            sortedAlerts.take(5).forEach { alert ->
+                val pct = "+${formatPct(alert.gmpPercent)}%"
+                val line = SpannableString("$pct · ${alert.ipoName} · ${shortCategory(alert.category)}").apply {
+                    setSpan(StyleSpan(Typeface.BOLD), 0, pct.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                }
+                inboxStyle.addLine(line)
             }
-            if (currentAlerts.size > 5) {
-                inboxStyle.setSummaryText("+${currentAlerts.size - 5} more")
+            if (sortedAlerts.size > 5) {
+                inboxStyle.setSummaryText("+${sortedAlerts.size - 5} more")
             }
             builder
                 .setContentTitle(title)
@@ -215,7 +240,7 @@ actual object PlatformServices {
                 .setStyle(inboxStyle)
         }
 
-        NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, builder.build())
+        NotificationManagerCompat.from(context).notify(ALERT_NOTIFICATION_ID, builder.build())
     }
 
     actual fun openExternalUrl(url: String) {
@@ -307,17 +332,20 @@ actual object PlatformServices {
     private fun ensureChannel(context: Context) {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         manager.deleteNotificationChannel(LEGACY_CHANNEL_ID)
+        manager.deleteNotificationChannel(LEGACY_SILENT_CHANNEL_ID)
         val channel = NotificationChannel(
             CHANNEL_ID,
             "IPO GMP Alerts",
-            NotificationManager.IMPORTANCE_LOW,
+            NotificationManager.IMPORTANCE_DEFAULT,
         ).apply {
-            description = "Silent notifications when an open (Current) IPO crosses your target GMP percentage."
-            setSound(null, null)
-            enableVibration(false)
+            description = "Daily alerts when an open (Current) IPO crosses your target GMP percentage."
+            enableVibration(true)
         }
         manager.createNotificationChannel(channel)
     }
+
+    private fun shortCategory(category: IpoCategory): String =
+        if (category == IpoCategory.MAINBOARD) "Main" else "SME"
 
     private fun formatPct(value: Double): String {
         val rounded = (value * 10.0).roundToInt() / 10.0

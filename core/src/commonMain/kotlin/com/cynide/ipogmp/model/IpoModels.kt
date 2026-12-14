@@ -122,8 +122,11 @@ data class AlertConfig(
     val globalEnabled: Boolean = true,
     val globalThresholdPercent: Double = 20.0,
     val dailySyncEnabled: Boolean = true,
+    val notifyOnce: Boolean = false,
     val perIpoThresholds: Map<Int, Double> = emptyMap(),
     val notifiedThresholds: Map<Int, Double> = emptyMap(),
+    val acknowledgedIpoIds: Set<Int> = emptySet(),
+    val lastNotifiedDateIso: String? = null,
     val seenAlertKeys: Set<String> = emptySet(),
 )
 
@@ -158,10 +161,14 @@ enum class ThemeMode(val label: String) {
 
 @Serializable
 enum class ThemePalette(val label: String, val subtitle: String) {
-    MATERIAL_YOU("Material You", "Dynamic wallpaper colors"),
-    FINANCE_INDIGO("Indigo Ledger", "Crisp blue & emerald"),
-    EMERALD("Bullish Emerald", "Fresh market green"),
-    OCEAN("Deep Ocean", "Calm slate & teal"),
+    MATERIAL_YOU("Material You", "Dynamic wallpaper"),
+    AMOLED("AMOLED", "Pure black OLED"),
+    FINANCE_INDIGO("Indigo", "Crisp blue"),
+    EMERALD("Emerald", "Market green"),
+    OCEAN("Ocean", "Slate & teal"),
+    AMBER_GOLD("Amber", "Warm gold"),
+    ROSE_QUARTZ("Rose", "Soft crimson"),
+    NORD_SLATE("Nord", "Frosted slate"),
 }
 
 @Serializable

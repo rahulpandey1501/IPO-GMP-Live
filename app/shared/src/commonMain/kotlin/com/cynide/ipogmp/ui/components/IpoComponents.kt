@@ -2,7 +2,6 @@ package com.cynide.ipogmp.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -85,9 +84,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
@@ -183,37 +184,28 @@ fun IpoCard(
     isClosingToday: Boolean,
     customAlertThreshold: Double?,
     trendPoints: List<GmpTrendPoint> = emptyList(),
-    logoBytes: ByteArray? = null,
+    logoBitmap: ImageBitmap? = null,
     onClick: () -> Unit,
     onAlertClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val semantic = LocalIpoColors.current
     val (gmpBg, gmpFg) = gmpBadgeColors(item.gmpPercent)
-    val containerColor by animateColorAsState(
-        targetValue = if (isSelected) {
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.22f)
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerLowest
-        },
-        animationSpec = tween(220),
-        label = "cardContainer",
-    )
-    val borderColor by animateColorAsState(
-        targetValue = if (isSelected) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
-        },
-        animationSpec = tween(220),
-        label = "cardBorder",
-    )
+    val containerColor = if (isSelected) {
+        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.22f)
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerLowest
+    }
+    val borderColor = if (isSelected) {
+        MaterialTheme.colorScheme.primary
+    } else {
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+    }
 
     val cardShape = RoundedCornerShape(20.dp)
     Card(
         modifier = modifier
             .fillMaxWidth()
-            .animateContentSize(spring(stiffness = Spring.StiffnessMediumLow))
             .clip(cardShape)
             .clickable(onClick = onClick),
         shape = cardShape,
@@ -233,7 +225,7 @@ fun IpoCard(
             ) {
                 IpoLogoAvatar(
                     name = item.name,
-                    logoBytes = logoBytes,
+                    logoBitmap = logoBitmap,
                     size = 44.dp,
                     cornerRadius = 12.dp,
                 )
@@ -490,91 +482,87 @@ private fun GmpAreaSparkline(
     modifier: Modifier = Modifier,
 ) {
     val hasTrend = points.size >= 2
-    val morphProgress by animateFloatAsState(
-        targetValue = if (hasTrend) 1f else 0f,
-        animationSpec = tween(durationMillis = 650, easing = FastOutSlowInEasing),
-        label = "sparklineMorph",
-    )
+    Box(
+        modifier = modifier.drawWithCache {
+            val padX = 4.dp.toPx()
+            val padTop = 6.dp.toPx()
+            val padBottom = 5.dp.toPx()
+            val w = (size.width - padX * 2).coerceAtLeast(1f)
+            val h = (size.height - padTop - padBottom).coerceAtLeast(1f)
+            val baselineY = padTop + h * 0.55f
 
-    Canvas(modifier = modifier) {
-        val padX = 4.dp.toPx()
-        val padTop = 6.dp.toPx()
-        val padBottom = 5.dp.toPx()
-        val w = (size.width - padX * 2).coerceAtLeast(1f)
-        val h = (size.height - padTop - padBottom).coerceAtLeast(1f)
-        val baselineY = padTop + h * 0.55f
-
-        val coords = if (hasTrend) {
-            val minVal = points.minOf { it.gmpAmount }
-            val maxVal = points.maxOf { it.gmpAmount }
-            val span = (maxVal - minVal).takeIf { it > 0.001 } ?: 1.0
-            points.mapIndexed { idx, pt ->
-                val x = padX + (idx.toFloat() / (points.size - 1).coerceAtLeast(1)) * w
-                val normY = if (maxVal - minVal <= 0.001) 0.5f else ((pt.gmpAmount - minVal) / span).toFloat().coerceIn(0f, 1f)
-                val targetY = padTop + h * (1f - normY)
-                val y = baselineY + (targetY - baselineY) * morphProgress
-                Offset(x, y)
+            val linePath = Path()
+            val endX: Float
+            val endY: Float
+            if (hasTrend) {
+                val minVal = points.minOf { it.gmpAmount }
+                val maxVal = points.maxOf { it.gmpAmount }
+                val span = (maxVal - minVal).takeIf { it > 0.001 } ?: 1.0
+                val lastIdx = (points.size - 1).coerceAtLeast(1)
+                var prevX = padX
+                var prevY = baselineY
+                for (i in points.indices) {
+                    val x = padX + (i.toFloat() / lastIdx) * w
+                    val normY = if (maxVal - minVal <= 0.001) {
+                        0.5f
+                    } else {
+                        ((points[i].gmpAmount - minVal) / span).toFloat().coerceIn(0f, 1f)
+                    }
+                    val y = padTop + h * (1f - normY)
+                    if (i == 0) {
+                        linePath.moveTo(x, y)
+                    } else {
+                        val midX = (prevX + x) / 2f
+                        linePath.cubicTo(midX, prevY, midX, y, x, y)
+                    }
+                    prevX = x
+                    prevY = y
+                }
+                endX = prevX
+                endY = prevY
+            } else {
+                linePath.moveTo(padX, baselineY)
+                linePath.lineTo(padX + w, baselineY)
+                endX = padX + w
+                endY = baselineY
             }
-        } else {
-            listOf(
-                Offset(padX, baselineY),
-                Offset(padX + w, baselineY),
-            )
-        }
 
-        val linePath = Path().apply {
-            moveTo(coords.first().x, coords.first().y)
-            for (i in 0 until coords.lastIndex) {
-                val p0 = coords[i]
-                val p1 = coords[i + 1]
-                val midX = (p0.x + p1.x) / 2f
-                cubicTo(midX, p0.y, midX, p1.y, p1.x, p1.y)
+            val fillPath = Path().apply {
+                addPath(linePath)
+                lineTo(endX, size.height)
+                lineTo(padX, size.height)
+                close()
             }
-        }
 
-        val fillPath = Path().apply {
-            addPath(linePath)
-            lineTo(coords.last().x, size.height)
-            lineTo(coords.first().x, size.height)
-            close()
-        }
-
-        val topAlpha = if (hasTrend) 0.10f + 0.22f * morphProgress else 0.10f
-        drawPath(
-            path = fillPath,
-            brush = Brush.verticalGradient(
+            val fillBrush = Brush.verticalGradient(
                 colors = listOf(
-                    lineColor.copy(alpha = topAlpha),
+                    lineColor.copy(alpha = if (hasTrend) 0.32f else 0.10f),
                     lineColor.copy(alpha = 0.01f),
                 ),
                 startY = padTop,
                 endY = size.height,
-            ),
-        )
-
-        drawPath(
-            path = linePath,
-            color = lineColor.copy(alpha = if (hasTrend) 0.45f + 0.55f * morphProgress else 0.35f),
-            style = Stroke(
+            )
+            val strokeColor = lineColor.copy(alpha = if (hasTrend) 1f else 0.35f)
+            val stroke = Stroke(
                 width = 2.dp.toPx(),
                 cap = StrokeCap.Round,
                 join = StrokeJoin.Round,
-            ),
-        )
+            )
+            val endCenter = Offset(endX, endY)
+            val dotAlpha = if (hasTrend) 1f else 0.35f
+            val outerDotColor = lineColor.copy(alpha = 0.24f * dotAlpha)
+            val innerDotColor = lineColor.copy(alpha = dotAlpha)
+            val outerRadius = 5.dp.toPx()
+            val innerRadius = 2.8.dp.toPx()
 
-        val end = coords.last()
-        val dotAlpha = if (hasTrend) 0.4f + 0.6f * morphProgress else 0.35f
-        drawCircle(
-            color = lineColor.copy(alpha = 0.24f * dotAlpha),
-            radius = 5.dp.toPx(),
-            center = end,
-        )
-        drawCircle(
-            color = lineColor.copy(alpha = dotAlpha),
-            radius = 2.8.dp.toPx(),
-            center = end,
-        )
-    }
+            onDrawBehind {
+                drawPath(path = fillPath, brush = fillBrush)
+                drawPath(path = linePath, color = strokeColor, style = stroke)
+                drawCircle(color = outerDotColor, radius = outerRadius, center = endCenter)
+                drawCircle(color = innerDotColor, radius = innerRadius, center = endCenter)
+            }
+        },
+    )
 }
 
 @Composable
@@ -770,12 +758,12 @@ fun MetaTag(text: String) {
 @Composable
 private fun IpoLogoAvatar(
     name: String,
-    logoBytes: ByteArray?,
+    logoBitmap: ImageBitmap?,
     modifier: Modifier = Modifier,
     size: Dp = 52.dp,
     cornerRadius: Dp = 14.dp,
 ) {
-    val bitmap = remember(logoBytes) { logoBytes?.let(::decodeImageBitmap) }
+    val bitmap = logoBitmap
     val initials = remember(name) {
         name.trim()
             .split(Regex("\\s+"))
@@ -832,7 +820,7 @@ fun IpoDetailPane(
     globalAlertEnabled: Boolean,
     gmpTrend: List<GmpTrendPoint>,
     isTrendLoading: Boolean,
-    logoBytes: ByteArray? = null,
+    logoBitmap: ImageBitmap? = null,
     onBack: () -> Unit,
     onEditAlert: (IpoItem) -> Unit,
     modifier: Modifier = Modifier,
@@ -962,7 +950,7 @@ fun IpoDetailPane(
                     ) {
                         IpoLogoAvatar(
                             name = item.name,
-                            logoBytes = logoBytes,
+                            logoBitmap = logoBitmap,
                             size = 44.dp,
                             cornerRadius = 12.dp,
                         )

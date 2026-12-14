@@ -210,6 +210,190 @@ private val OceanDarkScheme = darkColorScheme(
     surfaceContainerHigh = Color(0xFF232C31),
 )
 
+private val AmoledLightScheme = lightColorScheme(
+    primary = Color(0xFF18181B),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFE4E4E7),
+    onPrimaryContainer = Color(0xFF09090B),
+    secondary = Color(0xFF52525B),
+    onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFFF4F4F5),
+    onSecondaryContainer = Color(0xFF18181B),
+    tertiary = Color(0xFF0F766E),
+    onTertiary = Color(0xFFFFFFFF),
+    tertiaryContainer = Color(0xFFCCFBF1),
+    onTertiaryContainer = Color(0xFF042F2E),
+    background = Color(0xFFFFFFFF),
+    onBackground = Color(0xFF09090B),
+    surface = Color(0xFFFFFFFF),
+    onSurface = Color(0xFF09090B),
+    surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLow = Color(0xFFF7F7F8),
+    surfaceContainer = Color(0xFFF0F0F2),
+    surfaceContainerHigh = Color(0xFFE7E7EA),
+)
+
+private val AmoledDarkScheme = darkColorScheme(
+    primary = Color(0xFFE4E4E7),
+    onPrimary = Color(0xFF09090B),
+    primaryContainer = Color(0xFF27272A),
+    onPrimaryContainer = Color(0xFFFAFAFA),
+    secondary = Color(0xFFA1A1AA),
+    onSecondary = Color(0xFF18181B),
+    secondaryContainer = Color(0xFF18181B),
+    onSecondaryContainer = Color(0xFFE4E4E7),
+    tertiary = Color(0xFF34D399),
+    onTertiary = Color(0xFF022C22),
+    tertiaryContainer = Color(0xFF064E3B),
+    onTertiaryContainer = Color(0xFFD1FAE5),
+    background = Color(0xFF000000),
+    onBackground = Color(0xFFF4F4F5),
+    surface = Color(0xFF000000),
+    onSurface = Color(0xFFF4F4F5),
+    surfaceContainerLowest = Color(0xFF000000),
+    surfaceContainerLow = Color(0xFF0A0A0C),
+    surfaceContainer = Color(0xFF111114),
+    surfaceContainerHigh = Color(0xFF19191E),
+)
+
+private val AmberLightScheme = lightColorScheme(
+    primary = Color(0xFFB45309),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFFEF3C7),
+    onPrimaryContainer = Color(0xFF451A03),
+    secondary = Color(0xFF78716C),
+    onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFFF5F5F4),
+    onSecondaryContainer = Color(0xFF292524),
+    tertiary = Color(0xFF15803D),
+    onTertiary = Color(0xFFFFFFFF),
+    tertiaryContainer = Color(0xFFDCFCE7),
+    onTertiaryContainer = Color(0xFF052E16),
+    background = Color(0xFFFCFBF8),
+    onBackground = Color(0xFF1C1917),
+    surface = Color(0xFFFCFBF8),
+    onSurface = Color(0xFF1C1917),
+    surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLow = Color(0xFFF6F3EC),
+    surfaceContainer = Color(0xFFEFECE3),
+    surfaceContainerHigh = Color(0xFFE7E2D7),
+)
+
+private val AmberDarkScheme = darkColorScheme(
+    primary = Color(0xFFFBBF24),
+    onPrimary = Color(0xFF422006),
+    primaryContainer = Color(0xFF6B3A08),
+    onPrimaryContainer = Color(0xFFFEF3C7),
+    secondary = Color(0xFFD6D3D1),
+    onSecondary = Color(0xFF292524),
+    secondaryContainer = Color(0xFF3E3A37),
+    onSecondaryContainer = Color(0xFFF5F5F4),
+    tertiary = Color(0xFF4ADE80),
+    onTertiary = Color(0xFF052E16),
+    tertiaryContainer = Color(0xFF14532D),
+    onTertiaryContainer = Color(0xFFDCFCE7),
+    background = Color(0xFF12100E),
+    onBackground = Color(0xFFF5F3EF),
+    surface = Color(0xFF12100E),
+    onSurface = Color(0xFFF5F3EF),
+    surfaceContainerLowest = Color(0xFF0B0A08),
+    surfaceContainerLow = Color(0xFF1A1714),
+    surfaceContainer = Color(0xFF221E1A),
+    surfaceContainerHigh = Color(0xFF2B2621),
+)
+
+private val RoseLightScheme = lightColorScheme(
+    primary = Color(0xFFBE185D),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFFCE7F3),
+    onPrimaryContainer = Color(0xFF500724),
+    secondary = Color(0xFF715B66),
+    onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFFF8E7EF),
+    onSecondaryContainer = Color(0xFF291720),
+    tertiary = Color(0xFF7C3AED),
+    onTertiary = Color(0xFFFFFFFF),
+    tertiaryContainer = Color(0xFFEDE9FE),
+    onTertiaryContainer = Color(0xFF2E1065),
+    background = Color(0xFFFDFAFC),
+    onBackground = Color(0xFF1F161B),
+    surface = Color(0xFFFDFAFC),
+    onSurface = Color(0xFF1F161B),
+    surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLow = Color(0xFFF8F1F5),
+    surfaceContainer = Color(0xFFF2E8EE),
+    surfaceContainerHigh = Color(0xFFEBE0E7),
+)
+
+private val RoseDarkScheme = darkColorScheme(
+    primary = Color(0xFFF472B6),
+    onPrimary = Color(0xFF4C0524),
+    primaryContainer = Color(0xFF7A1542),
+    onPrimaryContainer = Color(0xFFFCE7F3),
+    secondary = Color(0xFFDDC0CD),
+    onSecondary = Color(0xFF3A2530),
+    secondaryContainer = Color(0xFF4F3844),
+    onSecondaryContainer = Color(0xFFF8E7EF),
+    tertiary = Color(0xFFC4B5FD),
+    onTertiary = Color(0xFF2E1065),
+    tertiaryContainer = Color(0xFF4C1D95),
+    onTertiaryContainer = Color(0xFFEDE9FE),
+    background = Color(0xFF140F12),
+    onBackground = Color(0xFFF4EBF0),
+    surface = Color(0xFF140F12),
+    onSurface = Color(0xFFF4EBF0),
+    surfaceContainerLowest = Color(0xFF0D090B),
+    surfaceContainerLow = Color(0xFF1C1519),
+    surfaceContainer = Color(0xFF241C20),
+    surfaceContainerHigh = Color(0xFF2E2429),
+)
+
+private val NordLightScheme = lightColorScheme(
+    primary = Color(0xFF4C566A),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFD8DEE9),
+    onPrimaryContainer = Color(0xFF2E3440),
+    secondary = Color(0xFF5E81AC),
+    onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFFE5ECF4),
+    onSecondaryContainer = Color(0xFF243447),
+    tertiary = Color(0xFF88C0D0),
+    onTertiary = Color(0xFF1B2B32),
+    tertiaryContainer = Color(0xFFE2F1F5),
+    onTertiaryContainer = Color(0xFF1B2B32),
+    background = Color(0xFFECEFF4),
+    onBackground = Color(0xFF2E3440),
+    surface = Color(0xFFECEFF4),
+    onSurface = Color(0xFF2E3440),
+    surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLow = Color(0xFFE5E9F0),
+    surfaceContainer = Color(0xFFDDE3EC),
+    surfaceContainerHigh = Color(0xFFD4DCE7),
+)
+
+private val NordDarkScheme = darkColorScheme(
+    primary = Color(0xFF88C0D0),
+    onPrimary = Color(0xFF1B2B32),
+    primaryContainer = Color(0xFF3B4252),
+    onPrimaryContainer = Color(0xFFECEFF4),
+    secondary = Color(0xFF81A1C1),
+    onSecondary = Color(0xFF1E2833),
+    secondaryContainer = Color(0xFF434C5E),
+    onSecondaryContainer = Color(0xFFE5E9F0),
+    tertiary = Color(0xFFA3BE8C),
+    onTertiary = Color(0xFF1E2B16),
+    tertiaryContainer = Color(0xFF35452A),
+    onTertiaryContainer = Color(0xFFE5F2DC),
+    background = Color(0xFF2E3440),
+    onBackground = Color(0xFFECEFF4),
+    surface = Color(0xFF2E3440),
+    onSurface = Color(0xFFECEFF4),
+    surfaceContainerLowest = Color(0xFF242933),
+    surfaceContainerLow = Color(0xFF343B48),
+    surfaceContainer = Color(0xFF3B4252),
+    surfaceContainerHigh = Color(0xFF434C5E),
+)
+
 private val IpoShapes = Shapes(
     small = RoundedCornerShape(10.dp),
     medium = RoundedCornerShape(16.dp),
@@ -244,11 +428,34 @@ private fun interTypography(): Typography {
     )
 }
 
-fun previewSwatchColor(palette: ThemePalette, darkTheme: Boolean): Color = when (palette) {
-    ThemePalette.MATERIAL_YOU -> if (darkTheme) Color(0xFFB3C5FF) else Color(0xFF6750A4)
-    ThemePalette.FINANCE_INDIGO -> if (darkTheme) IndigoDarkScheme.primary else IndigoLightScheme.primary
-    ThemePalette.EMERALD -> if (darkTheme) EmeraldDarkScheme.primary else EmeraldLightScheme.primary
-    ThemePalette.OCEAN -> if (darkTheme) OceanDarkScheme.primary else OceanLightScheme.primary
+data class ThemePreviewColors(
+    val background: Color,
+    val surface: Color,
+    val accent: Color,
+    val onAccent: Color,
+)
+
+fun previewThemeColors(palette: ThemePalette, darkTheme: Boolean): ThemePreviewColors {
+    val scheme = when (palette) {
+        ThemePalette.MATERIAL_YOU -> return if (darkTheme) {
+            ThemePreviewColors(Color(0xFF141218), Color(0xFF211F26), Color(0xFFB3C5FF), Color(0xFF1B2B5C))
+        } else {
+            ThemePreviewColors(Color(0xFFFDF8FF), Color(0xFFF3EDF7), Color(0xFF6750A4), Color(0xFFFFFFFF))
+        }
+        ThemePalette.AMOLED -> if (darkTheme) AmoledDarkScheme else AmoledLightScheme
+        ThemePalette.FINANCE_INDIGO -> if (darkTheme) IndigoDarkScheme else IndigoLightScheme
+        ThemePalette.EMERALD -> if (darkTheme) EmeraldDarkScheme else EmeraldLightScheme
+        ThemePalette.OCEAN -> if (darkTheme) OceanDarkScheme else OceanLightScheme
+        ThemePalette.AMBER_GOLD -> if (darkTheme) AmberDarkScheme else AmberLightScheme
+        ThemePalette.ROSE_QUARTZ -> if (darkTheme) RoseDarkScheme else RoseLightScheme
+        ThemePalette.NORD_SLATE -> if (darkTheme) NordDarkScheme else NordLightScheme
+    }
+    return ThemePreviewColors(
+        background = scheme.background,
+        surface = scheme.surfaceContainerHigh,
+        accent = scheme.primary,
+        onAccent = scheme.onPrimary,
+    )
 }
 
 @Composable
@@ -265,9 +472,13 @@ fun IpoGmpTheme(
     val colorScheme: ColorScheme = when (themeConfig.palette) {
         ThemePalette.MATERIAL_YOU -> platformDynamicColorScheme(darkTheme)
             ?: if (darkTheme) IndigoDarkScheme else IndigoLightScheme
+        ThemePalette.AMOLED -> if (darkTheme) AmoledDarkScheme else AmoledLightScheme
         ThemePalette.FINANCE_INDIGO -> if (darkTheme) IndigoDarkScheme else IndigoLightScheme
         ThemePalette.EMERALD -> if (darkTheme) EmeraldDarkScheme else EmeraldLightScheme
         ThemePalette.OCEAN -> if (darkTheme) OceanDarkScheme else OceanLightScheme
+        ThemePalette.AMBER_GOLD -> if (darkTheme) AmberDarkScheme else AmberLightScheme
+        ThemePalette.ROSE_QUARTZ -> if (darkTheme) RoseDarkScheme else RoseLightScheme
+        ThemePalette.NORD_SLATE -> if (darkTheme) NordDarkScheme else NordLightScheme
     }
 
     val semanticColors = if (darkTheme) DarkSemanticColors else LightSemanticColors

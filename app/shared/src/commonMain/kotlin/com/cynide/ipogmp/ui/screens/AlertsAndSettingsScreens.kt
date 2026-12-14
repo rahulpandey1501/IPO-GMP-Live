@@ -29,6 +29,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -67,7 +68,7 @@ import com.cynide.ipogmp.ui.components.formatPercent
 import com.cynide.ipogmp.ui.components.formatRupees
 import com.cynide.ipogmp.ui.components.formatSignedRupees
 import com.cynide.ipogmp.ui.theme.LocalIpoColors
-import com.cynide.ipogmp.ui.theme.previewSwatchColor
+import com.cynide.ipogmp.ui.theme.previewThemeColors
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -76,6 +77,7 @@ fun AlertsScreen(
     uiState: IpoUiState,
     onUpdateGlobalAlert: (Boolean, Double) -> Unit,
     onUpdateDailySync: (Boolean) -> Unit,
+    onUpdateNotifyOnce: (Boolean) -> Unit,
     onRemovePerIpoAlert: (Int) -> Unit,
     onOpenIpo: (Int) -> Unit,
     onRequestNotificationPermission: () -> Unit,
@@ -321,7 +323,7 @@ fun AlertsScreen(
                         Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                             Text("Daily Background Sync", style = MaterialTheme.typography.titleMedium)
                             Text(
-                                "Syncs latest IPO GMP data every 24 hours and checks your alerts.",
+                                "Syncs IPO GMP data daily around 9:30 AM and notifies you for open IPOs above target.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -329,6 +331,27 @@ fun AlertsScreen(
                         Switch(
                             checked = config.dailySyncEnabled,
                             onCheckedChange = onUpdateDailySync,
+                        )
+                    }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                            Text("Notify Once", style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                "Notify only once per IPO instead of repeating daily while above target.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(
+                            checked = config.notifyOnce,
+                            onCheckedChange = onUpdateNotifyOnce,
                         )
                     }
 
@@ -497,64 +520,102 @@ fun SettingsScreen(
 
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Color Theme", style = MaterialTheme.typography.titleMedium)
-                ThemePalette.entries.forEach { palette ->
-                    val selected = uiState.themeConfig.palette == palette
-                    val subtitle = if (palette == ThemePalette.MATERIAL_YOU && !dynamicSupported) {
-                        "Uses Indigo Ledger fallback on this device"
-                    } else {
-                        palette.subtitle
-                    }
-                    Surface(
-                        shape = MaterialTheme.shapes.medium,
-                        color = if (selected) {
-                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainerLow
-                        },
-                        border = if (selected) {
-                            BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
-                        } else {
-                            BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(MaterialTheme.shapes.medium)
-                            .clickable { onThemePaletteChange(palette) },
+                ThemePalette.entries.chunked(2).forEach { rowPalettes ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Row(
-                            modifier = Modifier.padding(16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        rowPalettes.forEach { palette ->
+                            val selected = uiState.themeConfig.palette == palette
+                            val preview = previewThemeColors(palette, isDarkPreview)
+                            val subtitle = if (palette == ThemePalette.MATERIAL_YOU && !dynamicSupported) {
+                                "Fallback on device"
+                            } else {
+                                palette.subtitle
+                            }
+                            Surface(
+                                shape = MaterialTheme.shapes.medium,
+                                color = if (selected) {
+                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainerLow
+                                },
+                                border = if (selected) {
+                                    BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+                                } else {
+                                    BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(MaterialTheme.shapes.medium)
+                                    .clickable { onThemePaletteChange(palette) },
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(32.dp)
-                                        .clip(CircleShape)
-                                        .background(previewSwatchColor(palette, isDarkPreview)),
-                                    contentAlignment = Alignment.Center,
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
                                 ) {
-                                    if (selected) {
-                                        Icon(
-                                            imageVector = Icons.Filled.Check,
-                                            contentDescription = "Selected",
-                                            tint = MaterialTheme.colorScheme.onPrimary,
-                                            modifier = Modifier.size(18.dp),
+                                    Surface(
+                                        color = preview.background,
+                                        shape = RoundedCornerShape(10.dp),
+                                        border = BorderStroke(
+                                            1.dp,
+                                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                                        ),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(42.dp),
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .padding(horizontal = 10.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .height(10.dp)
+                                                    .clip(RoundedCornerShape(5.dp))
+                                                    .background(preview.surface),
+                                            )
+                                            Spacer(Modifier.width(10.dp))
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(22.dp)
+                                                    .clip(CircleShape)
+                                                    .background(preview.accent),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                if (selected) {
+                                                    Icon(
+                                                        imageVector = Icons.Filled.Check,
+                                                        contentDescription = "Selected",
+                                                        tint = preview.onAccent,
+                                                        modifier = Modifier.size(14.dp),
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(
+                                            text = palette.label,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            maxLines = 1,
+                                        )
+                                        Text(
+                                            text = subtitle,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
                                         )
                                     }
                                 }
-                                Column {
-                                    Text(palette.label, style = MaterialTheme.typography.titleSmall)
-                                    Text(
-                                        text = subtitle,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
                             }
+                        }
+                        if (rowPalettes.size == 1) {
+                            Spacer(Modifier.weight(1f))
                         }
                     }
                 }

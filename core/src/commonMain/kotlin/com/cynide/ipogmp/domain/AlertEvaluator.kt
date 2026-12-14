@@ -10,14 +10,26 @@ data class AlertEvaluationResult(
     val allMatching: List<TriggeredAlert>,
     val unreadMatching: List<TriggeredAlert>,
     val updatedNotifiedThresholds: Map<Int, Double>,
+    val prunedAcknowledgedIpoIds: Set<Int>,
     val prunedSeenAlertKeys: Set<String>,
 )
 
 object AlertEvaluator {
-    fun evaluate(items: List<IpoItem>, config: AlertConfig): AlertEvaluationResult {
+    fun evaluate(
+        items: List<IpoItem>,
+        config: AlertConfig,
+        todayIso: String = IpoDateUtils.todayIstIsoDate(),
+    ): AlertEvaluationResult {
         val allMatching = mutableListOf<TriggeredAlert>()
         val newlyTriggered = mutableListOf<TriggeredAlert>()
-        val updatedNotified = config.notifiedThresholds.toMutableMap()
+        // Reset per-IPO deduplication once per IST day unless notifyOnce is enabled.
+        val priorNotified = if (config.notifyOnce || config.lastNotifiedDateIso == todayIso) {
+            config.notifiedThresholds
+        } else {
+            emptyMap()
+        }
+        val updatedNotified = mutableMapOf<Int, Double>()
+        val activeOpenMatchingIds = mutableSetOf<Int>()
 
         for (item in items) {
             if (!item.status.isActiveForAlerts) continue
@@ -46,10 +58,13 @@ object AlertEvaluator {
                 )
                 allMatching.add(alert)
                 if (item.status == IpoStatus.OPEN) {
-                    val previousNotifiedThreshold = config.notifiedThresholds[item.id]
-                    if (previousNotifiedThreshold == null || previousNotifiedThreshold != effectiveThreshold) {
-                        newlyTriggered.add(alert)
-                        updatedNotified[item.id] = effectiveThreshold
+                    activeOpenMatchingIds.add(item.id)
+                    updatedNotified[item.id] = effectiveThreshold
+                    if (item.id !in config.acknowledgedIpoIds) {
+                        val previousNotifiedThreshold = priorNotified[item.id]
+                        if (previousNotifiedThreshold == null || previousNotifiedThreshold != effectiveThreshold) {
+                            newlyTriggered.add(alert)
+                        }
                     }
                 }
             }
@@ -64,6 +79,7 @@ object AlertEvaluator {
         val sortedNew = newlyTriggered.sortedWith(comparator)
         val activeKeys = sortedAll.mapTo(mutableSetOf()) { it.alertKey }
         val prunedSeen = config.seenAlertKeys.intersect(activeKeys)
+        val prunedAcknowledged = config.acknowledgedIpoIds.intersect(activeOpenMatchingIds)
         val unread = sortedAll.filter { it.alertKey !in prunedSeen }
 
         return AlertEvaluationResult(
@@ -71,6 +87,7 @@ object AlertEvaluator {
             allMatching = sortedAll,
             unreadMatching = unread,
             updatedNotifiedThresholds = updatedNotified,
+            prunedAcknowledgedIpoIds = prunedAcknowledged,
             prunedSeenAlertKeys = prunedSeen,
         )
     }

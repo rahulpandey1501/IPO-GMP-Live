@@ -29,7 +29,7 @@ fun IpoDetailScreen(
         globalAlertEnabled = uiState.alertConfig.globalEnabled,
         gmpTrend = uiState.trendByIpoId[item.id] ?: uiState.selectedIpoTrend,
         isTrendLoading = uiState.isTrendLoading,
-        logoBytes = uiState.logoBytesByIpoId[item.id] ?: uiState.selectedIpoLogoBytes,
+        logoBitmap = uiState.logoBitmapByIpoId[item.id] ?: uiState.selectedIpoLogoBitmap,
         onBack = onBack,
         onEditAlert = { showAlertDialog = true },
     )

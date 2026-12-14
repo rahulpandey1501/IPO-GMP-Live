@@ -1,5 +1,6 @@
 package com.cynide.ipogmp.ui
 
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.cynide.ipogmp.data.AppUpdateChecker
@@ -22,8 +23,11 @@ import com.cynide.ipogmp.model.ThemeMode
 import com.cynide.ipogmp.model.ThemePalette
 import com.cynide.ipogmp.model.TriggeredAlert
 import com.cynide.ipogmp.platform.PlatformServices
+import com.cynide.ipogmp.platform.decodeImageBitmap
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -31,6 +35,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.number
 import kotlinx.datetime.toLocalDateTime
@@ -58,7 +63,7 @@ data class IpoUiState(
     val filter: IpoFilterState = IpoFilterState(),
     val selectedIpoId: Int? = null,
     val trendByIpoId: Map<Int, List<GmpTrendPoint>> = emptyMap(),
-    val logoBytesByIpoId: Map<Int, ByteArray?> = emptyMap(),
+    val logoBitmapByIpoId: Map<Int, ImageBitmap?> = emptyMap(),
     val isTrendLoading: Boolean = false,
     val alertConfig: AlertConfig = AlertConfig(),
     val themeConfig: ThemeConfig = ThemeConfig(),
@@ -79,8 +84,8 @@ data class IpoUiState(
     val selectedIpoTrend: List<GmpTrendPoint>
         get() = selectedIpoId?.let { trendByIpoId[it] }.orEmpty()
 
-    val selectedIpoLogoBytes: ByteArray?
-        get() = selectedIpoId?.let { logoBytesByIpoId[it] }
+    val selectedIpoLogoBitmap: ImageBitmap?
+        get() = selectedIpoId?.let { logoBitmapByIpoId[it] }
 }
 
 class IpoViewModel(
@@ -92,6 +97,9 @@ class IpoViewModel(
     val uiState: StateFlow<IpoUiState> = _uiState.asStateFlow()
     private var trendFetchJob: Job? = null
     private var updateDownloadJob: Job? = null
+    private var detailFlushJob: Job? = null
+    private val pendingTrends = mutableMapOf<Int, List<GmpTrendPoint>>()
+    private val pendingLogos = mutableMapOf<Int, ImageBitmap?>()
     private val trendSemaphore = Semaphore(4)
     private val inFlightTrends = mutableSetOf<Int>()
     private val freshTrendIds = mutableSetOf<Int>()
@@ -377,6 +385,24 @@ class IpoViewModel(
         }
     }
 
+    private fun scheduleDetailBatchFlush() {
+        if (detailFlushJob?.isActive == true) return
+        detailFlushJob = viewModelScope.launch {
+            delay(120)
+            val trendsToApply = pendingTrends.toMap()
+            val logosToApply = pendingLogos.toMap()
+            pendingTrends.clear()
+            pendingLogos.clear()
+            if (trendsToApply.isEmpty() && logosToApply.isEmpty()) return@launch
+            _uiState.update { state ->
+                state.copy(
+                    trendByIpoId = if (trendsToApply.isEmpty()) state.trendByIpoId else state.trendByIpoId + trendsToApply,
+                    logoBitmapByIpoId = if (logosToApply.isEmpty()) state.logoBitmapByIpoId else state.logoBitmapByIpoId + logosToApply,
+                )
+            }
+        }
+    }
+
     fun ensureTrendLoaded(ipoId: Int, forceRefresh: Boolean = false) {
         if ((forceRefresh || !freshTrendIds.contains(ipoId)) && inFlightTrends.add(ipoId)) {
             viewModelScope.launch {
@@ -386,9 +412,8 @@ class IpoViewModel(
                     }
                     result.onSuccess { points ->
                         freshTrendIds.add(ipoId)
-                        _uiState.update { state ->
-                            state.copy(trendByIpoId = state.trendByIpoId + (ipoId to points))
-                        }
+                        pendingTrends[ipoId] = points
+                        scheduleDetailBatchFlush()
                     }
                 } finally {
                     inFlightTrends.remove(ipoId)
@@ -398,13 +423,13 @@ class IpoViewModel(
         if ((forceRefresh || !freshLogoIds.contains(ipoId)) && inFlightLogos.add(ipoId)) {
             viewModelScope.launch {
                 try {
-                    val bytes = logoSemaphore.withPermit {
-                        repository.getIpoLogoBytes(ipoId, forceRefresh)
+                    val bitmap = logoSemaphore.withPermit {
+                        val bytes = repository.getIpoLogoBytes(ipoId, forceRefresh)
+                        withContext(Dispatchers.Default) { bytes?.let(::decodeImageBitmap) }
                     }
                     freshLogoIds.add(ipoId)
-                    _uiState.update { state ->
-                        state.copy(logoBytesByIpoId = state.logoBytesByIpoId + (ipoId to bytes))
-                    }
+                    pendingLogos[ipoId] = bitmap
+                    scheduleDetailBatchFlush()
                 } finally {
                     inFlightLogos.remove(ipoId)
                 }
@@ -425,9 +450,10 @@ class IpoViewModel(
         if (!hasFreshLogo) {
             viewModelScope.launch {
                 val bytes = repository.getIpoLogoBytes(ipoId)
+                val bitmap = withContext(Dispatchers.Default) { bytes?.let(::decodeImageBitmap) }
                 freshLogoIds.add(ipoId)
                 _uiState.update { state ->
-                    state.copy(logoBytesByIpoId = state.logoBytesByIpoId + (ipoId to bytes))
+                    state.copy(logoBitmapByIpoId = state.logoBitmapByIpoId + (ipoId to bitmap))
                 }
             }
         }
@@ -459,11 +485,13 @@ class IpoViewModel(
     }
 
     fun updateGlobalAlert(enabled: Boolean, thresholdPercent: Double) {
+        val current = _uiState.value.alertConfig
         val clamped = thresholdPercent.coerceIn(0.0, 200.0)
-        val updated = _uiState.value.alertConfig.copy(
+        val updated = current.copy(
             globalEnabled = enabled,
             globalThresholdPercent = clamped,
             notifiedThresholds = emptyMap(),
+            acknowledgedIpoIds = if (clamped != current.globalThresholdPercent) emptySet() else current.acknowledgedIpoIds,
         )
         persistAlertConfig(updated)
     }
@@ -471,6 +499,11 @@ class IpoViewModel(
     fun updateDailySync(enabled: Boolean) {
         val updated = _uiState.value.alertConfig.copy(dailySyncEnabled = enabled)
         PlatformServices.scheduleDailySync(enabled)
+        persistAlertConfig(updated)
+    }
+
+    fun updateNotifyOnce(enabled: Boolean) {
+        val updated = _uiState.value.alertConfig.copy(notifyOnce = enabled)
         persistAlertConfig(updated)
     }
 
@@ -489,6 +522,7 @@ class IpoViewModel(
             current.copy(
                 perIpoThresholds = updatedMap,
                 notifiedThresholds = updatedNotified,
+                acknowledgedIpoIds = current.acknowledgedIpoIds - ipoId,
             )
         )
     }

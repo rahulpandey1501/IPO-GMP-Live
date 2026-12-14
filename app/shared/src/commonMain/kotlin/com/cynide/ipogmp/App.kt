@@ -221,6 +221,7 @@ fun App(
                             uiState = uiState,
                             onUpdateGlobalAlert = viewModel::updateGlobalAlert,
                             onUpdateDailySync = viewModel::updateDailySync,
+                            onUpdateNotifyOnce = viewModel::updateNotifyOnce,
                             onRemovePerIpoAlert = { ipoId -> viewModel.setPerIpoAlert(ipoId, null) },
                             onOpenIpo = { ipoId -> viewModel.selectIpo(ipoId) },
                             onRequestNotificationPermission = requestNotificationPermission,

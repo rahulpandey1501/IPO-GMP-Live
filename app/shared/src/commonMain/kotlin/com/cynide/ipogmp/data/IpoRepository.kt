@@ -2,6 +2,7 @@ package com.cynide.ipogmp.data
 
 import com.cynide.ipogmp.domain.AlertEvaluationResult
 import com.cynide.ipogmp.domain.AlertEvaluator
+import com.cynide.ipogmp.domain.IpoDateUtils
 import com.cynide.ipogmp.model.AlertConfig
 import com.cynide.ipogmp.model.GmpTrendPoint
 import com.cynide.ipogmp.model.IpoItem
@@ -72,16 +73,24 @@ class IpoRepository(
         val nowMs = Clock.System.now().toEpochMilliseconds()
         PlatformStorage.saveCachedIpos(fetched, nowMs)
 
-        val eval = AlertEvaluator.evaluate(fetched, currentAlertConfig)
-        val updatedNotified = if (dispatchNotifications && eval.newlyTriggered.isNotEmpty()) {
+        val todayIso = IpoDateUtils.todayIstIsoDate()
+        val eval = AlertEvaluator.evaluate(fetched, currentAlertConfig, todayIso)
+        val shouldNotify = dispatchNotifications &&
+            eval.newlyTriggered.isNotEmpty() &&
+            PlatformServices.hasNotificationPermission()
+        val updatedNotified = if (shouldNotify) {
             PlatformServices.notifyAlerts(eval.newlyTriggered)
             eval.updatedNotifiedThresholds
+        } else if (!currentAlertConfig.notifyOnce && currentAlertConfig.lastNotifiedDateIso != todayIso) {
+            emptyMap()
         } else {
             currentAlertConfig.notifiedThresholds
         }
 
         val updatedConfig = currentAlertConfig.copy(
             notifiedThresholds = updatedNotified,
+            acknowledgedIpoIds = eval.prunedAcknowledgedIpoIds,
+            lastNotifiedDateIso = if (shouldNotify) todayIso else currentAlertConfig.lastNotifiedDateIso,
             seenAlertKeys = eval.prunedSeenAlertKeys,
         )
         if (updatedConfig != currentAlertConfig) {
