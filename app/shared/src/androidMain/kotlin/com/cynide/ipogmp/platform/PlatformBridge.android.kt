@@ -11,12 +11,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
 import android.graphics.Color as AndroidColor
-import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
-import android.text.SpannableString
-import android.text.Spanned
-import android.text.style.StyleSpan
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
@@ -213,32 +209,37 @@ actual object PlatformServices {
             .apply { if (pendingIntent != null) setContentIntent(pendingIntent) }
 
         val sortedAlerts = currentAlerts.sortedByDescending { it.gmpPercent }
-
-        if (sortedAlerts.size == 1) {
-            val alert = sortedAlerts.first()
+        val closingTodayCount = sortedAlerts.count {
+            NotificationCardRenderer.urgencyFor(it) == AlertUrgency.CLOSING_TODAY
+        }
+        if (closingTodayCount > 0) {
             builder
-                .setContentTitle("+${formatPct(alert.gmpPercent)}% GMP")
-                .setContentText("${alert.ipoName} · ${shortCategory(alert.category)}")
+                .setColor(0xFFC62828.toInt())
+                .setSubText(if (closingTodayCount == 1) "Closing Today" else "$closingTodayCount Closing Today")
+        }
+
+        val collapsedView = NotificationCardRenderer.buildCollapsedView(context, sortedAlerts)
+        val expandedView = NotificationCardRenderer.buildExpandedView(context, sortedAlerts)
+
+        val fallbackTitle = if (sortedAlerts.size == 1) {
+            "+${formatPct(sortedAlerts.first().gmpPercent)}% GMP"
+        } else {
+            "${sortedAlerts.size} IPOs hit GMP target"
+        }
+        val fallbackBody = if (sortedAlerts.size == 1) {
+            val alert = sortedAlerts.first()
+            "${alert.ipoName} · ${shortCategory(alert.category)}"
         } else {
             val top = sortedAlerts.first()
-            val title = "${sortedAlerts.size} IPOs hit GMP target"
-            val collapsed = "+${formatPct(top.gmpPercent)}% · ${top.ipoName} & ${sortedAlerts.size - 1} more"
-            val inboxStyle = NotificationCompat.InboxStyle().setBigContentTitle(title)
-            sortedAlerts.take(5).forEach { alert ->
-                val pct = "+${formatPct(alert.gmpPercent)}%"
-                val line = SpannableString("$pct · ${alert.ipoName} · ${shortCategory(alert.category)}").apply {
-                    setSpan(StyleSpan(Typeface.BOLD), 0, pct.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                }
-                inboxStyle.addLine(line)
-            }
-            if (sortedAlerts.size > 5) {
-                inboxStyle.setSummaryText("+${sortedAlerts.size - 5} more")
-            }
-            builder
-                .setContentTitle(title)
-                .setContentText(collapsed)
-                .setStyle(inboxStyle)
+            "+${formatPct(top.gmpPercent)}% · ${top.ipoName} & ${sortedAlerts.size - 1} more"
         }
+
+        builder
+            .setContentTitle(fallbackTitle)
+            .setContentText(fallbackBody)
+            .setStyle(NotificationCompat.DecoratedCustomViewStyle())
+            .setCustomContentView(collapsedView)
+            .setCustomBigContentView(expandedView)
 
         NotificationManagerCompat.from(context).notify(ALERT_NOTIFICATION_ID, builder.build())
     }

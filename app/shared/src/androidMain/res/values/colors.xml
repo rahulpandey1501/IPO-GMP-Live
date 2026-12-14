@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="notif_text_primary">#111827</color>
+    <color name="notif_text_secondary">#5F6368</color>
+    <color name="notif_gmp_positive">#0A7A42</color>
+    <color name="notif_urgent">#C62828</color>
+    <color name="notif_warn">#B45309</color>
+    <color name="notif_divider">#18000000</color>
+    <color name="notif_chip_urgent_bg">#1AC62828</color>
+    <color name="notif_chip_warn_bg">#1AB45309</color>
+</resources>
